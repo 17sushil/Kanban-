@@ -1,109 +1,52 @@
+// DOM REFERENCES
 const todo = document.querySelector("#todo");
 const inProgress = document.querySelector("#progress");
 const done = document.querySelector("#done");
+
 const modal = document.querySelector(".modal");
 const modalBg = document.querySelector(".modal .bg");
-let TaskName = "";
-let TaskDescription = "";
-const deleteTask = document.querySelectorAll(".task button");
-
 const modalAddTaskBtn = document.querySelector("#modalAddTaskBtn");
-const tasks = document.querySelectorAll(".task");
 const addNewTask = document.querySelector("#addNewTask");
-let taskThatIsBeignDragged = null;
+
+let taskThatIsBeingDragged = null;
+
+
+// BOARD STATE
+
 let boardState = {
     todo: [],
     progress: [],
     done: []
 };
 
-const dropIndicator = document.createElement("div");
-dropIndicator.className = "drop-indicator";
+// LOCAL STORAGE
 
-
-tasks.forEach((task) => {
-    task.addEventListener("dragstart", () => {
-        taskThatIsBeignDragged = task;
-    })
-
-});
-
-function hover(column) {
-    column.addEventListener("dragover", (e) => {
-        e.preventDefault();
-
-        const afterElement = getDropTarget(column, e.clientY);
-
-        if (afterElement == null) {
-            column.appendChild(dropIndicator);
-        } else {
-            column.insertBefore(dropIndicator, afterElement);
-        }
-    });
-
-    column.addEventListener("dragleave", () => {
-        dropIndicator.remove();
-    });
-
-    column.addEventListener("drop", () => {
-         const afterElement = dropIndicator.nextSibling;
-
-    const container = column;
-
-    animateReorder(container);
-
-    if (afterElement) {
-        column.insertBefore(taskThatIsBeignDragged, afterElement);
-    } else {
-        column.appendChild(taskThatIsBeignDragged);
+function loadBoard() {
+    const saved = localStorage.getItem("kanban-board");
+    if (saved) {
+        boardState = JSON.parse(saved);
     }
-
-    requestAnimationFrame(() => animateReorder(container));
-
-    dropIndicator.remove();
-    updateCount();
-});
-
-    column.addEventListener("dragenter", () => {
-        column.classList.add("dragClass");
-    });
-
-    column.addEventListener("dragleave", () => {
-        column.classList.remove("dragClass");
-    });
-
-    for (const col in boardState) {
-        const index = boardState[col].findIndex(t => t.id === id);
-        if (index !== -1) {
-            const [task] = boardState[col].splice(index, 1);
-            boardState[item.id].push(task);
-        }
-    }
-
-    saveBoard();
-    renderBoard();
 }
 
+function saveBoard() {
+    localStorage.setItem("kanban-board", JSON.stringify(boardState));
+}
 
-
-hover(todo);
-hover(inProgress);
-hover(done);
-
+// MODAL HANDLING
 addNewTask.addEventListener("click", () => {
     modal.classList.add("modalActive");
-}
-)
+});
 
 modalBg.addEventListener("click", () => {
     modal.classList.remove("modalActive");
-}
-)
+});
+
 modalAddTaskBtn.addEventListener("click", (e) => {
     e.preventDefault();
 
     const name = document.querySelector("#taskName").value.trim();
     const description = document.querySelector("#taskDescription").value.trim();
+
     if (!name) return;
 
     const task = {
@@ -116,58 +59,15 @@ modalAddTaskBtn.addEventListener("click", (e) => {
     saveBoard();
     renderBoard();
 
+    document.querySelector("#taskName").value = "";
+    document.querySelector("#taskDescription").value = "";
     modal.classList.remove("modalActive");
 });
 
 
-document.addEventListener("click", (e) => {
-    if (!e.target.classList.contains("delete-btn")) return;
+// TASK CREATION
 
-    const taskEl = e.target.closest(".task");
-    const id = Number(taskEl.dataset.id);
-
-    for (const col in boardState) {
-        boardState[col] = boardState[col].filter(t => t.id !== id);
-    }
-
-    saveBoard();
-    renderBoard();
-});
-
-
-
-function updateCount() {
-    const columns = document.querySelectorAll(".column");
-    columns.forEach((col) => {
-        let counter= col.querySelector(".count");
-        let taskNumber=col.querySelectorAll(".task").length;
-        counter.textContent=taskNumber;
-    });
-}
-function loadBoard() {
-    const saved = localStorage.getItem("kanban-board");
-    if (saved) {
-        boardState = JSON.parse(saved);
-    }
-}
-loadBoard();
-
-function saveBoard() {
-    localStorage.setItem("kanban-board", JSON.stringify(boardState));
-}
-function renderBoard() {
-    todo.querySelectorAll(".task").forEach(t => t.remove());
-    inProgress.querySelectorAll(".task").forEach(t => t.remove());
-    done.querySelectorAll(".task").forEach(t => t.remove());
-
-    boardState.todo.forEach(task => createTask(task, todo));
-    boardState.progress.forEach(task => createTask(task, inProgress));
-    boardState.done.forEach(task => createTask(task, done));
-
-    updateCount();
-}
-
-    function createTask(task, column) {
+function createTask(task, column) {
     const div = document.createElement("div");
     div.className = "task";
     div.draggable = true;
@@ -180,11 +80,42 @@ function renderBoard() {
     `;
 
     div.addEventListener("dragstart", () => {
-        taskThatIsBeignDragged = div;
+        taskThatIsBeingDragged = div;
+        div.classList.add("dragging");
+    });
+
+    div.addEventListener("dragend", () => {
+        div.classList.remove("dragging");
+        taskThatIsBeingDragged = null;
     });
 
     column.appendChild(div);
 }
+
+
+// RENDER BOARD
+function renderBoard() {
+    [todo, inProgress, done].forEach(col =>
+        col.querySelectorAll(".task").forEach(t => t.remove())
+    );
+
+    boardState.todo.forEach(task => createTask(task, todo));
+    boardState.progress.forEach(task => createTask(task, inProgress));
+    boardState.done.forEach(task => createTask(task, done));
+
+    updateCount();
+}
+
+// COUNTER
+function updateCount() {
+    document.querySelectorAll(".column").forEach(col => {
+        const counter = col.querySelector(".count");
+        const count = col.querySelectorAll(".task").length;
+        counter.textContent = count;
+    });
+}
+
+// DELETE TASK
 
 document.addEventListener("click", (e) => {
     if (!e.target.classList.contains("delete-btn")) return;
@@ -199,23 +130,86 @@ document.addEventListener("click", (e) => {
     saveBoard();
     renderBoard();
 });
-function getInsertBeforeElement(container, mouseY) {
-    const tasks = [...container.querySelectorAll(".task:not(.dragging)")];
 
-    return tasks.find(task => {
-        const box = task.getBoundingClientRect();
-        return mouseY < box.top + box.height / 2;
+// DRAG & DROP
+const dropIndicator = document.createElement("div");
+dropIndicator.className = "drop-indicator";
+
+function enableDrop(column) {
+    column.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        const afterElement = getDropTarget(column, e.clientY);
+        if (!afterElement) {
+            column.appendChild(dropIndicator);
+        } else {
+            column.insertBefore(dropIndicator, afterElement);
+        }
+    });
+
+    column.addEventListener("dragleave", () => {
+        dropIndicator.remove();
+    });
+
+    column.addEventListener("drop", () => {
+        const afterElement = dropIndicator.nextSibling;
+
+        if (afterElement) {
+            column.insertBefore(taskThatIsBeingDragged, afterElement);
+        } else {
+            column.appendChild(taskThatIsBeingDragged);
+        }
+
+        dropIndicator.remove();
+        syncBoardState();
+        saveBoard();
+        updateCount();
+    });
+
+    column.addEventListener("dragenter", () => {
+        column.classList.add("dragClass");
+    });
+
+    column.addEventListener("dragleave", () => {
+        column.classList.remove("dragClass");
     });
 }
-div.addEventListener("dragstart", () => {
-    taskThatIsBeignDragged = div;
-    div.classList.add("dragging");
-});
 
-div.addEventListener("dragend", () => {
-    div.classList.remove("dragging");
-});
+enableDrop(todo);
+enableDrop(inProgress);
+enableDrop(done);
 
+
+// STATE SYNC (IMPORTANT)
+
+function syncBoardState() {
+    boardState = {
+        todo: [],
+        progress: [],
+        done: []
+    };
+
+    document.querySelectorAll("#todo .task").forEach(task =>
+        boardState.todo.push(extractTask(task))
+    );
+
+    document.querySelectorAll("#progress .task").forEach(task =>
+        boardState.progress.push(extractTask(task))
+    );
+
+    document.querySelectorAll("#done .task").forEach(task =>
+        boardState.done.push(extractTask(task))
+    );
+}
+
+function extractTask(taskEl) {
+    return {
+        id: Number(taskEl.dataset.id),
+        name: taskEl.querySelector("h2").textContent,
+        description: taskEl.querySelector("p").textContent
+    };
+}
+
+// DROP TARGET HELPER
 
 function getDropTarget(container, mouseY) {
     const tasks = [...container.querySelectorAll(".task:not(.dragging)")];
@@ -225,25 +219,8 @@ function getDropTarget(container, mouseY) {
         return mouseY < box.top + box.height / 2;
     });
 }
-function animateReorder(container) {
-    const items = [...container.querySelectorAll(".task")];
 
-    const first = new Map();
-    items.forEach(item => first.set(item, item.getBoundingClientRect()));
+// INIT
 
-    requestAnimationFrame(() => {
-        items.forEach(item => {
-            const last = item.getBoundingClientRect();
-            const dx = first.get(item).left - last.left;
-            const dy = first.get(item).top - last.top;
-
-            if (dx || dy) {
-                item.style.transform = `translate(${dx}px, ${dy}px)`;
-                item.getBoundingClientRect(); // force reflow
-                item.style.transform = "";
-            }
-        });
-    });
-}
-
+loadBoard();
 renderBoard();
